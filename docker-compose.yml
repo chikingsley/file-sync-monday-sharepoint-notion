@@ -1,0 +1,53 @@
+# File Sync - Monday to SharePoint/Notion
+# Single service with React dashboard
+
+services:
+  app:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: file-sync
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - app-db:/app/data
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DB_PATH=/app/data/sync.db
+      # Monday.com
+      - MONDAY_API_KEY=${MONDAY_API_KEY}
+      - MONDAY_ESTIMATES_BOARD_ID=${MONDAY_ESTIMATES_BOARD_ID:-7943937851}
+      # Notion
+      - NOTION_API_KEY=${NOTION_API_KEY}
+      - NOTION_PROJECTS_DB_ID=${NOTION_PROJECTS_DB_ID}
+      # Azure / SharePoint
+      - AZURE_TENANT_ID=${AZURE_TENANT_ID}
+      - AZURE_CLIENT_ID=${AZURE_CLIENT_ID}
+      - AZURE_CLIENT_SECRET=${AZURE_CLIENT_SECRET}
+      - SHAREPOINT_SITE_PATH=${SHAREPOINT_SITE_PATH:-sites/DataDrive}
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # Optional: Cloudflare tunnel for webhook
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: file-sync-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    environment:
+      - CLOUDFLARE_TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+    profiles:
+      - tunnel
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  app-db:
+    name: file-sync-db
